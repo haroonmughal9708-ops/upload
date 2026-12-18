@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapShare — Supabase Cloud Photo Sharing</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Supabase JS v2 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        /* Smooth custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Drag over pulse effect */
+        .drag-active {
+            border-color: #10b981 !important;
+            background-color: #ecfdf5 !important;
+            transform: scale(1.01);
+        }
+        /* Animations */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+        @keyframes modalIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .animate-modal-in {
+            animation: modalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-emerald-100 selection:text-emerald-800">
+
+    <!-- Top Navigation Header -->
+    <header class="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-slate-200/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            <!-- Brand Logo + Supabase Badge -->
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-sm shadow-emerald-200 shrink-0">
+                    <i data-lucide="camera" class="w-5 h-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-none">SnapShare</h1>
+                        <span class="hidden xs:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                            <i data-lucide="database" class="w-2.5 h-2.5"></i>
+                            Supabase
+                        </span>
+                    </div>
+                    <p class="text-[11px] font-medium text-slate-500 mt-0.5 hidden sm:block">Instant Cloud Gallery</p>
+                </div>
+            </div>
+
+            <!-- Action Controls -->
+            <div class="flex items-center gap-2 shrink-0">
+                <div id="connection-status" class="hidden lg:flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-100 px-3 py-1.5 rounded-full">
+                    <span class="w-2 h-2 rounded-full bg-amber-400" id="status-dot"></span>
+                    <span id="status-text">Not configured</span>
+                </div>
+
+                <!-- Logged-out Auth Trigger -->
+                <button id="auth-open-btn" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl active:scale-[0.98] transition-all shadow-sm shadow-emerald-200">
+                    <i data-lucide="log-in" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Log In</span>
+                </button>
+
+                <!-- Logged-in User Menu -->
+                <div id="auth-user-menu" class="hidden items-center gap-1.5 bg-emerald-50 border border-emerald-200/80 rounded-xl px-2.5 py-1.5">
+                    <i data-lucide="user-check" class="w-3.5 h-3.5 text-emerald-700 shrink-0"></i>
+                    <span id="user-email-display" class="text-xs font-medium text-emerald-800 max-w-[120px] sm:max-w-[160px] truncate hidden sm:inline"></span>
+                    <button id="sign-out-btn" class="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-emerald-800 hover:text-red-700 hover:bg-white rounded-lg transition-colors" title="Sign out">
+                        <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                        <span class="hidden md:inline">Sign Out</span>
+                    </button>
+                </div>
+
+                <button id="open-setup-btn" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 hover:border-slate-300 active:scale-[0.98] transition-all shadow-sm">
+                    <i data-lucide="settings" class="w-4 h-4 text-slate-600"></i>
+                    <span class="hidden sm:inline">Setup</span>
+                </button>
+
+                <button id="copy-link-btn" class="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 hover:border-slate-300 active:scale-[0.98] transition-all shadow-sm">
+                    <i data-lucide="link" class="w-4 h-4 text-emerald-600"></i>
+                    <span class="hidden sm:inline">Copy Link</span>
+                    <span class="sm:hidden">Share</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 sm:space-y-8">
+
+        <!-- Unconfigured Banner -->
+        <div id="setup-banner" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-fade-in">
+            <div class="flex items-start gap-3">
+                <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                    <i data-lucide="plug-zap" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h2 class="text-sm font-semibold text-amber-900">Connect your Supabase bucket to get started</h2>
+                    <p class="text-xs sm:text-sm text-amber-800/90 mt-0.5">
+                        Click <strong>Setup</strong> to enter your Supabase URL, Publishable/Anon Key, and Storage Bucket name — or hardcode them at the top of the script.
+                    </p>
+                </div>
+            </div>
+            <button id="banner-setup-btn" class="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-sm transition-colors">
+                <i data-lucide="settings" class="w-4 h-4"></i>
+                Open Setup
+            </button>
+        </div>
+
+        <!-- Upload Section -->
+        <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6">
+            <!-- Locked State (Shown when NOT logged in) -->
+            <div id="upload-locked" class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-2">
+                <div class="flex items-start gap-3.5">
+                    <div class="w-11 h-11 rounded-2xl bg-slate-100 border border-slate-200 text-slate-500 flex items-center justify-center shrink-0">
+                        <i data-lucide="lock" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-900">Sign in to upload photos</h2>
+                        <p class="text-sm text-slate-500 mt-0.5">Anyone can view, preview, and download shared photos below. Log in or sign up to upload or delete.</p>
+                    </div>
+                </div>
+                <button id="locked-login-btn" class="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] rounded-xl shadow-sm shadow-emerald-200 transition-all">
+                    <i data-lucide="log-in" class="w-4 h-4"></i>
+                    <span>Log In / Sign Up</span>
+                </button>
+            </div>
+
+            <!-- Unlocked Upload UI (Shown when logged in) -->
+            <div id="upload-unlocked" class="hidden">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-900">Upload Photos</h2>
+                        <p class="text-sm text-slate-500">Drop images here or pick from your device. Stored directly in your public Supabase Storage bucket.</p>
+                    </div>
+                    <!-- Optional Client-Side Compression Toggle -->
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none self-start sm:self-auto bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-full hover:bg-slate-100 transition-colors">
+                        <input type="checkbox" id="compress-toggle" checked class="w-3.5 h-3.5 accent-emerald-600 rounded cursor-pointer">
+                        <span class="text-xs font-medium text-slate-700">Auto-optimize images</span>
+                    </label>
+                </div>
+
+                <!-- Drag & Drop Zone -->
+                <div id="drop-zone" class="relative group border-2 border-dashed border-slate-300 hover:border-emerald-400 bg-slate-50/60 hover:bg-emerald-50/30 rounded-2xl p-6 sm:p-8 text-center transition-all duration-200 cursor-pointer">
+                    <input type="file" id="file-input" accept="image/*" multiple class="hidden">
+
+                    <div class="flex flex-col items-center justify-center gap-3 pointer-events-none">
+                        <div class="w-12 h-12 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center text-emerald-600 group-hover:scale-105 transition-transform">
+                            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-slate-800">
+                                <span class="text-emerald-600 underline decoration-emerald-300 underline-offset-2">Click to upload</span> or drag and drop
+                            </p>
+                            <p class="text-xs text-slate-500 mt-1">PNG, JPG, WEBP, GIF — Multiple files supported</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Optional Caption & Upload Button Bar -->
+                <div id="upload-controls" class="mt-4 hidden animate-fade-in">
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <div class="flex-1 relative">
+                            <i data-lucide="type" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="caption-input" maxlength="60" placeholder="Optional caption or title (saved in filename)..."
+                                class="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button id="cancel-selection-btn" class="px-4 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                                Cancel
+                            </button>
+                            <button id="upload-btn" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] rounded-xl shadow-sm shadow-emerald-200 transition-all">
+                                <i data-lucide="send" class="w-4 h-4"></i>
+                                <span id="upload-btn-label">Upload</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Selected Files Preview Strip -->
+                    <div id="selected-previews" class="flex flex-wrap gap-2 mt-3"></div>
+                </div>
+
+                <!-- Upload Progress Bar -->
+                <div id="progress-container" class="hidden mt-4 animate-fade-in">
+                    <div class="flex items-center justify-between text-xs font-medium text-slate-600 mb-1.5">
+                        <span id="progress-status" class="flex items-center gap-2">
+                            <i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-emerald-600"></i>
+                            Uploading...
+                        </span>
+                        <span id="progress-percent">0%</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                        <div id="progress-bar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    <!-- Auth Modal (Log In / Sign Up) -->
+    <div id="auth-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 animate-modal-in">
+            <div class="flex items-start justify-between gap-4 mb-5">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                        <i data-lucide="shield-check" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 id="auth-modal-title" class="text-base font-bold text-slate-900">Welcome back</h3>
+                        <p class="text-xs text-slate-500">Authenticate to upload or delete photos.</p>
+                    </div>
+                </div>
+                <button id="close-auth-btn" class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors" aria-label="Close authentication modal">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Tabs -->
+            <div class="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl mb-5">
+                <button type="button" id="tab-login" class="py-2 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition-all">
+                    Log In
+                </button>
+                <button type="button" id="tab-signup" class="py-2 text-xs font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition-all">
+                    Sign Up
+                </button>
+            </div>
+
+            <!-- Inline Feedback Banner -->
+            <div id="auth-feedback" class="hidden mb-4 p-3 rounded-xl text-xs font-medium border"></div>
+
+            <form id="auth-form" class="space-y-4">
+                <div>
+                    <label for="auth-email" class="block text-xs font-semibold text-slate-700 mb-1.5">Email address</label>
+                    <input type="email" id="auth-email" required placeholder="you@example.com" autocomplete="email"
+                        class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                </div>
+                <div>
+                    <label for="auth-password" class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+                    <input type="password" id="auth-password" required minlength="6" placeholder="••••••••" autocomplete="current-password"
+                        class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                    <p id="auth-password-hint" class="hidden text-[11px] text-slate-500 mt-1">Must be at least 6 characters.</p>
+                </div>
+
+                <button type="submit" id="auth-submit-btn" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] rounded-xl shadow-sm transition-all">
+                    <i data-lucide="log-in" class="w-4 h-4"></i>
+                    <span id="auth-submit-label">Log In</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Supabase Setup Modal -->
+    <div id="setup-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full max-h-[92vh] overflow-y-auto p-6 animate-modal-in">
+            <div class="flex items-start justify-between gap-4 mb-5">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                        <i data-lucide="database" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Supabase Backend Setup</h3>
+                        <p class="text-xs text-slate-500">Credentials are stored locally in your browser.</p>
+                    </div>
+                </div>
+                <button id="close-setup-btn" class="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors" aria-label="Close setup">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="setup-form" class="space-y-4">
+                <div>
+                    <label for="supabase-url-input" class="block text-xs font-semibold text-slate-700 mb-1.5">Supabase Project URL</label>
+                    <input type="url" id="supabase-url-input" placeholder="https://your-project-id.supabase.co" required
+                        class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-mono">
+                </div>
+
+                <div>
+                    <label for="supabase-key-input" class="block text-xs font-semibold text-slate-700 mb-1.5">Supabase Publishable / Anon Key</label>
+                    <input type="text" id="supabase-key-input" placeholder="sb_publishable_... or eyJhbGciOi..." required
+                        class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-mono">
+                </div>
+
+                <div>
+                    <label for="supabase-bucket-input" class="block text-xs font-semibold text-slate-700 mb-1.5">Storage Bucket Name</label>
+                    <input type="text" id="supabase-bucket-input" placeholder="photos" value="photos" required
+                        class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-mono">
+                    <p class="text-[11px] text-slate-500 mt-1">Create a <strong>Public</strong> bucket with this name in Supabase Dashboard → Storage.</p>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 pt-1">
+                    <button type="button" id="clear-config-btn" class="px-3.5 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-xl transition-colors">
+                        Clear Saved
+                    </button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="cancel-setup-btn" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                            Cancel
+                        </button>
+                        <button type="submit" class="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition-colors">
+                            <i data-lucide="save" class="w-4 h-4"></i>
+                            Save & Connect
+                        </button>
+                    </div>
+                </div>
+            </form>
+
+            <!-- Copyable SQL Policies Section -->
+            <div class="mt-6 pt-5 border-t border-slate-200">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                    <h4 class="text-xs font-semibold text-slate-800 uppercase tracking-wide">Bucket SQL Policies (Run in Supabase SQL Editor)</h4>
+                    <button type="button" id="copy-sql-btn" class="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors">
+                        <i data-lucide="copy" class="w-3 h-3"></i>
+                        Copy SQL
+                    </button>
+                </div>
+                <pre id="sql-snippet" class="bg-slate-900 text-slate-100 text-[11px] leading-relaxed p-3.5 rounded-xl overflow-x-auto font-mono"></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lightbox Modal -->
+    <div id="lightbox-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/90 backdrop-blur-sm p-4 sm:p-6">
+        <div class="relative w-full max-w-5xl max-h-[92vh] flex flex-col items-center animate-modal-in">
+            <!-- Top Bar -->
+            <div class="w-full flex items-center justify-between gap-4 mb-3 text-white">
+                <div class="min-w-0">
+                    <h3 id="lightbox-title" class="text-sm sm:text-base font-semibold truncate"></h3>
+                    <p id="lightbox-meta" class="text-xs text-slate-300"></p>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="lightbox-download" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl transition-colors">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Download</span>
+                    </button>
+                    <button id="lightbox-close" class="p-2 text-slate-300 hover:text-white bg-white/10 hover:bg-white/20 rounded-xl transition-colors" aria-label="Close preview">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+            </div>
+            <!-- Image Display -->
+            <div class="relative w-full flex items-center justify-center overflow-hidden rounded-2xl bg-slate-900/50 border border-white/10">
+                <img id="lightbox-img" src="" alt="Preview" class="max-h-[75vh] w-auto max-w-full object-contain">
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="delete-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-6 animate-modal-in">
+            <div class="w-11 h-11 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mb-4">
+                <i data-lucide="trash-2" class="w-5 h-5"></i>
+            </div>
+            <h3 class="text-base font-semibold text-slate-900">Delete this photo?</h3>
+            <p class="text-sm text-slate-500 mt-1">This will permanently remove <span id="delete-file-label" class="font-medium text-slate-700 break-all"></span> from your Supabase bucket.</p>
+            <div class="flex items-center justify-end gap-2 mt-6">
+                <button id="cancel-delete-btn" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                    Cancel
+                </button>
+                <button id="confirm-delete-btn" class="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors">
+                    Delete Photo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 items-center pointer-events-none px-4 w-full max-w-md"></div>
+
+    <!-- App Script -->
+    <script>
+        // ============================================================
+        // OPTIONAL: Hardcode your Supabase credentials here so friends
+        // opening your hosted page connect automatically without Setup.
+        // ============================================================
+        const DEFAULT_SUPABASE_URL = '';
+        const DEFAULT_SUPABASE_KEY = '';
+        const DEFAULT_BUCKET = 'photos';
+
+        // LocalStorage keys
+        const LS_URL = 'snapshare_supabase_url';
+        const LS_KEY = 'snapshare_supabase_key';
+        const LS_BUCKET = 'snapshare_supabase_bucket';
+
+        // DOM References
+        const statusDot = document.getElementById('status-dot');
+        const statusText = document.getElementById('status-text');
+        const setupBanner = document.getElementById('setup-banner');
+        const bucketBadge = document.getElementById('bucket-badge');
+
+        // Auth DOM References
+        const authOpenBtn = document.getElementById('auth-open-btn');
+        const authUserMenu = document.getElementById('auth-user-menu');
+        const userEmailDisplay = document.getElementById('user-email-display');
+        const signOutBtn = document.getElementById('sign-out-btn');
+        const uploadLocked = document.getElementById('upload-locked');
+        const uploadUnlocked = document.getElementById('upload-unlocked');
+        const lockedLoginBtn = document.getElementById('locked-login-btn');
+        const authModal = document.getElementById('auth-modal');
+        const authModalTitle = document.getElementById('auth-modal-title');
+        const closeAuthBtn = document.getElementById('close-auth-btn');
+        const tabLogin = document.getElementById('tab-login');
+        const tabSignup = document.getElementById('tab-signup');
+        const authFeedback = document.getElementById('auth-feedback');
+        const authForm = document.getElementById('auth-form');
+        const authEmailInput = document.getElementById('auth-email');
+        const authPasswordInput = document.getElementById('auth-password');
+        const authPasswordHint = document.getElementById('auth-password-hint');
+        const authSubmitBtn = document.getElementById('auth-submit-btn');
+        const authSubmitLabel = document.getElementById('auth-submit-label');
+
+        const openSetupBtn = document.getElementById('open-setup-btn');
+        const bannerSetupBtn = document.getElementById('banner-setup-btn');
+        const footerSqlBtn = document.getElementById('footer-sql-btn');
+        const setupModal = document.getElementById('setup-modal');
+        const closeSetupBtn = document.getElementById('close-setup-btn');
+        const cancelSetupBtn = document.getElementById('cancel-setup-btn');
+        const setupForm = document.getElementById('setup-form');
+        const clearConfigBtn = document.getElementById('clear-config-btn');
+        const urlInput = document.getElementById('supabase-url-input');
+        const keyInput = document.getElementById('supabase-key-input');
+        const bucketInput = document.getElementById('supabase-bucket-input');
+        const sqlSnippetEl = document.getElementById('sql-snippet');
+        const copySqlBtn = document.getElementById('copy-sql-btn');
+
+        const copyLinkBtn = document.getElementById('copy-link-btn');
+        const refreshBtn = document.getElementById('refresh-btn');
+        const refreshIcon = document.getElementById('refresh-icon');
+
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const compressToggle = document.getElementById('compress-toggle');
+        const uploadControls = document.getElementById('upload-controls');
+        const captionInput = document.getElementById('caption-input');
+        const selectedPreviews = document.getElementById('selected-previews');
+        const cancelSelectionBtn = document.getElementById('cancel-selection-btn');
+        const uploadBtn = document.getElementById('upload-btn');
+        const uploadBtnLabel = document.getElementById('upload-btn-label');
+        const progressContainer = document.getElementById('progress-container');
+        const progressBar = document.getElementById('progress-bar');
+        const progressPercent = document.getElementById('progress-percent');
+        const progressStatus = document.getElementById('progress-status');
+
+        const galleryLoading = document.getElementById('gallery-loading');
+        const galleryEmpty = document.getElementById('gallery-empty');
+        const emptyTitle = document.getElementById('empty-title');
+        const emptySubtitle = document.getElementById('empty-subtitle');
+        const galleryGrid = document.getElementById('gallery-grid');
+        const photoCount = document.getElementById('photo-count');
+
+        const lightboxModal = document.getElementById('lightbox-modal');
+        const lightboxImg = document.getElementById('lightbox-img');
+        const lightboxTitle = document.getElementById('lightbox-title');
+        const lightboxMeta = document.getElementById('lightbox-meta');
+        const lightboxDownload = document.getElementById('lightbox-download');
+        const lightboxClose = document.getElementById('lightbox-close');
+
+        const deleteModal = document.getElementById('delete-modal');
+        const deleteFileLabel = document.getElementById('delete-file-label');
+        const cancelDeleteBtn = document.getElementById('cancel-delete-btn');
+        const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+
+        // App State
+        let supabaseClient = null;
+        let activeBucket = DEFAULT_BUCKET;
+        let currentUser = null;
+        let authMode = 'login';
+        let authSubscription = null;
+        let lastLoadedPhotos = [];
+        let selectedFiles = [];
+        let photoPendingDelete = null;
+        let currentLightboxPhoto = null;
+        let isUploading = false;
+
+        lucide.createIcons();
+
+        // Build SQL policy text dynamically based on bucket name
+        function getBucketSql(bucketName) {
+            const safeBucket = (bucketName || 'photos').replace(/'/g, "''");
+            return `-- 1. Create a public bucket named '${safeBucket}' (skip if already created)
+insert into storage.buckets (id, name, public)
+values ('${safeBucket}', '${safeBucket}', true)
+on conflict (id) do update set public = true;
+
+-- 2. Allow ANYONE (even logged-out friends) to view/download photos
+create policy "Public read access"
+on storage.objects for select
+using (bucket_id = '${safeBucket}');
+
+-- 3. Allow ONLY LOGGED-IN users to upload photos
+create policy "Authenticated insert access"
+on storage.objects for insert
+to authenticated
+with check (bucket_id = '${safeBucket}');
+
+-- 4. Allow ONLY LOGGED-IN users to delete photos
+create policy "Authenticated delete access"
+on storage.objects for delete
+to authenticated
+using (bucket_id = '${safeBucket}');`;
+        }
+
+        function updateSqlPreview() {
+            sqlSnippetEl.textContent = getBucketSql(bucketInput.value.trim() || DEFAULT_BUCKET);
+        }
+
+        // Toast Helper
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-red-600 text-white',
+                info: 'bg-slate-900 text-white'
+            };
+            const icons = {
+                success: 'check-circle-2',
+                error: 'alert-circle',
+                info: 'info'
+            };
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-sm font-medium shadow-lg ${colors[type] || colors.info} animate-fade-in`;
+            toast.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i><span>${message}</span>`;
+            container.appendChild(toast);
+            lucide.createIcons({ nodes: [toast] });
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(6px)';
+                toast.style.transition = 'all 0.25s ease';
+                setTimeout(() => toast.remove(), 250);
+            }, 3200);
+        }
+
+        // Clipboard helper (execCommand fallback for iframe/restricted contexts)
+        function copyText(text, successMsg) {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                if (ok) {
+                    showToast(successMsg, 'success');
+                } else {
+                    showToast('Could not copy automatically.', 'error');
+                }
+            } catch (err) {
+                showToast('Could not copy automatically.', 'error');
+            }
+        }
+
+        // Format helpers
+        function formatBytes(bytes) {
+            if (!bytes) return '';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+        // Update UI based on current authentication state
+        function updateAuthUI() {
+            if (currentUser) {
+                authOpenBtn.classList.add('hidden');
+                authUserMenu.classList.remove('hidden');
+                authUserMenu.classList.add('flex');
+                userEmailDisplay.textContent = currentUser.email || 'Signed in';
+                uploadLocked.classList.add('hidden');
+                uploadUnlocked.classList.remove('hidden');
+            } else {
+                authOpenBtn.classList.remove('hidden');
+                authUserMenu.classList.add('hidden');
+                authUserMenu.classList.remove('flex');
+                userEmailDisplay.textContent = '';
+                uploadLocked.classList.remove('hidden');
+                uploadUnlocked.classList.add('hidden');
+            }
+            // Re-render gallery so Delete buttons show/hide immediately
+            if (lastLoadedPhotos.length > 0) {
+                renderGallery(lastLoadedPhotos);
+            }
+        }
+
+        // Auth Modal helpers
+        function setAuthFeedback(message, type = 'error') {
+            if (!message) {
+                authFeedback.classList.add('hidden');
+                return;
+            }
+            const styles = {
+                error: 'bg-red-50 border-red-200 text-red-700',
+                success: 'bg-emerald-50 border-emerald-200 text-emerald-800',
+                info: 'bg-slate-50 border-slate-200 text-slate-700'
+            };
+            authFeedback.className = `mb-4 p-3 rounded-xl text-xs font-medium border ${styles[type] || styles.info}`;
+            authFeedback.textContent = message;
+        }
+
+        function setAuthMode(mode) {
+            authMode = mode;
+            setAuthFeedback('');
+            if (mode === 'login') {
+                tabLogin.className = 'py-2 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition-all';
+                tabSignup.className = 'py-2 text-xs font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition-all';
+                authModalTitle.textContent = 'Welcome back';
+                authSubmitLabel.textContent = 'Log In';
+                authPasswordInput.autocomplete = 'current-password';
+                authPasswordHint.classList.add('hidden');
+            } else {
+                tabSignup.className = 'py-2 text-xs font-semibold rounded-lg bg-white text-slate-900 shadow-sm transition-all';
+                tabLogin.className = 'py-2 text-xs font-semibold rounded-lg text-slate-500 hover:text-slate-800 transition-all';
+                authModalTitle.textContent = 'Create an account';
+                authSubmitLabel.textContent = 'Sign Up';
+                authPasswordInput.autocomplete = 'new-password';
+                authPasswordHint.classList.remove('hidden');
+            }
+        }
+
+        function openAuthModal(mode = 'login') {
+            if (!supabaseClient) {
+                showToast('Please connect Supabase in Setup first.', 'error');
+                openSetupModal();
+                return;
+            }
+            setAuthMode(mode);
+            authModal.classList.remove('hidden');
+            authModal.classList.add('flex');
+            setTimeout(() => authEmailInput.focus(), 50);
+        }
+
+        function closeAuthModal() {
+            authModal.classList.add('hidden');
+            authModal.classList.remove('flex');
+            authForm.reset();
+            setAuthFeedback('');
+        }
+
+        // Initialize Supabase client from saved/default config
+        function initSupabase() {
+            const { url, key, bucket } = getSavedConfig();
+            activeBucket = bucket || 'photos';
+            bucketBadge.textContent = `bucket: ${activeBucket}`;
+
+            // Clean up previous auth listener if re-initializing
+            if (authSubscription) {
+                authSubscription.unsubscribe();
+                authSubscription = null;
+            }
+
+            if (!url || !key) {
+                supabaseClient = null;
+                currentUser = null;
+                lastLoadedPhotos = [];
+                updateAuthUI();
+                setConnectionStatus('idle', 'Not configured');
+                setupBanner.classList.remove('hidden');
+                galleryGrid.innerHTML = '';
+                galleryLoading.classList.add('hidden');
+                galleryEmpty.classList.remove('hidden');
+                photoCount.textContent = '0';
+                emptyTitle.textContent = 'Supabase not connected yet';
+                emptySubtitle.textContent = 'Click the Setup button above to add your Supabase Project URL, Publishable/Anon Key, and Storage Bucket.';
+                return false;
+            }
+
+            try {
+                supabaseClient = window.supabase.createClient(url, key);
+                setupBanner.classList.add('hidden');
+                setConnectionStatus('loading', 'Connecting...');
+
+                // Restore existing session
+                supabaseClient.auth.getSession().then(({ data }) => {
+                    currentUser = data?.session?.user || null;
+                    updateAuthUI();
+                });
+
+                // Listen for login/logout changes
+                const { data: listenerData } = supabaseClient.auth.onAuthStateChange((_event, session) => {
+                    currentUser = session?.user || null;
+                    updateAuthUI();
+                });
+                authSubscription = listenerData?.subscription || null;
+
+                loadGallery();
+                return true;
+            } catch (err) {
+                console.error('Supabase init error:', err);
+                supabaseClient = null;
+                currentUser = null;
+                updateAuthUI();
+                setConnectionStatus('error', 'Invalid config');
+                setupBanner.classList.remove('hidden');
+                showToast('Invalid Supabase URL or Key.', 'error');
+                return false;
+            }
+        }
+
+        // Load images from Supabase Storage bucket
+        async function loadGallery() {
+            if (!supabaseClient) return;
+
+            refreshIcon.classList.add('animate-spin');
+            galleryLoading.classList.remove('hidden');
+            galleryEmpty.classList.add('hidden');
+
+            try {
+                const { data, error } = await supabaseClient
+                    .storage
+                    .from(activeBucket)
+                    .list('', {
+                        limit: 100,
+                        sortBy: { column: 'created_at', order: 'desc' }
+                    });
+
+                if (error) throw error;
+
+                // Filter out placeholder files (.emptyFolderPlaceholder) and non-files
+                const files = (data || []).filter(item =>
+                    item.name &&
+                    !item.name.startsWith('.') &&
+                    item.id !== null
+                );
+
+                const photos = files.map(item => {
+                    const { data: pubData } = supabaseClient
+                        .storage
+                        .from(activeBucket)
+                        .getPublicUrl(item.name);
+
+                    return {
+                        name: item.name,
+                        title: extractDisplayTitle(item.name),
+                        url: pubData.publicUrl,
+                        sizeBytes: item.metadata?.size || 0,
+                        createdAt: item.created_at || item.updated_at || null
+                    };
+                });
+
+                setConnectionStatus('connected', 'Connected');
+                lastLoadedPhotos = photos;
+                renderGallery(photos);
+            } catch (err) {
+                console.error('Gallery load error:', err);
+                setConnectionStatus('error', 'Error');
+                galleryLoading.classList.add('hidden');
+                galleryEmpty.classList.remove('hidden');
+                emptyTitle.textContent = 'Could not load bucket';
+                emptySubtitle.textContent = err.message || 'Check your bucket name and public SELECT policy in Setup.';
+                showToast('Failed to load photos. Check Setup & SQL policies.', 'error');
+            } finally {
+                refreshIcon.classList.remove('animate-spin');
+            }
+        }
+
+        // Force real file download via blob fetch (fallback to direct anchor with ?download)
+        async function downloadPhoto(photo) {
+            try {
+                showToast('Preparing download...', 'info');
+                const response = await fetch(photo.url);
+                if (!response.ok) throw new Error('Network error');
+                const blob = await response.blob();
+                const blobUrl = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = photo.name;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+            } catch (err) {
+                // Fallback using Supabase download query param
+                const a = document.createElement('a');
+                const sep = photo.url.includes('?') ? '&' : '?';
+                a.href = `${photo.url}${sep}download=${encodeURIComponent(photo.name)}`;
+                a.target = '_blank';
+                a.rel = 'noopener';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+        }
+
+        // Render Gallery Cards
+        function renderGallery(photos) {
+            galleryLoading.classList.add('hidden');
+            photoCount.textContent = photos.length;
+
+            if (photos.length === 0) {
+                galleryGrid.innerHTML = '';
+                emptyTitle.textContent = 'No photos shared yet';
+                emptySubtitle.textContent = 'Upload your first picture above to start a shared album your friends can browse and download from anywhere.';
+                galleryEmpty.classList.remove('hidden');
+                return;
+            }
+
+            galleryEmpty.classList.add('hidden');
+            galleryGrid.innerHTML = '';
+
+            photos.forEach((photo) => {
+                const card = document.createElement('div');
+                card.className = 'group bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm hover:shadow-md hover:border-slate-300 transition-all duration-200 flex flex-col animate-fade-in';
+
+                // Image Wrapper
+                const imgWrap = document.createElement('div');
+                imgWrap.className = 'relative aspect-[4/3] bg-slate-100 overflow-hidden cursor-pointer';
+                imgWrap.addEventListener('click', () => openLightbox(photo));
+
+                const img = document.createElement('img');
+                img.src = photo.url;
+                img.alt = photo.title;
+                img.loading = 'lazy';
+                img.className = 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300';
+                img.onerror = () => {
+                    img.src = 'https://placehold.co/600x450/e2e8f0/64748b?text=Image+Unavailable';
+                };
+
+                const overlay = document.createElement('div');
+                overlay.className = 'absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/20 transition-colors flex items-center justify-center';
+                overlay.innerHTML = `<span class="opacity-0 group-hover:opacity-100 transition-opacity bg-white/90 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-full shadow-sm flex items-center gap-1.5"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>Preview</span>`;
+
+                imgWrap.appendChild(img);
+                imgWrap.appendChild(overlay);
+
+                // Card Footer
+                const footer = document.createElement('div');
+                footer.className = 'p-3.5 flex items-center justify-between gap-2';
+
+                const meta = document.createElement('div');
+                meta.className = 'min-w-0';
+                const title = document.createElement('h3');
+                title.className = 'text-sm font-semibold text-slate-800 truncate';
+                title.textContent = photo.title;
+                title.title = photo.name;
+                const sub = document.createElement('p');
+                sub.className = 'text-[11px] text-slate-500 mt-0.5';
+                sub.textContent = [formatTime(photo.createdAt), formatBytes(photo.sizeBytes)].filter(Boolean).join(' • ');
+                meta.appendChild(title);
+                meta.appendChild(sub);
+
+                const actions = document.createElement('div');
+                actions.className = 'flex items-center gap-1 shrink-0';
+
+                const dlBtn = document.createElement('button');
+                dlBtn.className = 'p-2 rounded-xl text-emerald-600 bg-emerald-50 hover:bg-emerald-100 transition-colors';
+                dlBtn.title = 'Download photo';
+                dlBtn.innerHTML = `<i data-lucide="download" class="w-4 h-4"></i>`;
+                dlBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    downloadPhoto(photo);
+                });
+
+                actions.appendChild(dlBtn);
+
+                // Show Delete button ONLY when logged in
+                if (currentUser) {
+                    const delBtn = document.createElement('button');
+                    delBtn.className = 'p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors';
+                    delBtn.title = 'Delete photo';
+                    delBtn.innerHTML = `<i data-lucide="trash-2" class="w-4 h-4"></i>`;
+                    delBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        openDeleteModal(photo);
+                    });
+                    actions.appendChild(delBtn);
+                }
+
+                footer.appendChild(meta);
+                footer.appendChild(actions);
+
+                card.appendChild(imgWrap);
+                card.appendChild(footer);
+                galleryGrid.appendChild(card);
+            });
+
+            lucide.createIcons({ nodes: [galleryGrid] });
+        }
+
+        // File selection & preview
+        function handleFiles(files) {
+            const imageFiles = Array.from(files).filter(f => f.type.startsWith('image/'));
+            if (imageFiles.length === 0) {
+                showToast('Please select valid image files (PNG, JPG, WEBP, GIF).', 'error');
+                return;
+            }
+            selectedFiles = imageFiles;
+            selectedPreviews.innerHTML = '';
+            selectedFiles.forEach((file) => {
+                const chip = document.createElement('div');
+                chip.className = 'flex items-center gap-2 bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-700';
+                const img = document.createElement('img');
+                img.className = 'w-6 h-6 rounded-md object-cover bg-slate-200';
+                img.src = URL.createObjectURL(file);
+                const name = document.createElement('span');
+                name.className = 'max-w-[140px] truncate font-medium';
+                name.textContent = file.name;
+                chip.appendChild(img);
+                chip.appendChild(name);
+                selectedPreviews.appendChild(chip);
+            });
+            uploadControls.classList.remove('hidden');
+            uploadBtnLabel.textContent = selectedFiles.length === 1 ? 'Upload Photo' : `Upload ${selectedFiles.length} Photos`;
+        }
+
+        function resetSelection() {
+            selectedFiles = [];
+            fileInput.value = '';
+            captionInput.value = '';
+            selectedPreviews.innerHTML = '';
+            uploadControls.classList.add('hidden');
+        }
+
+        // Upload Handler
+        uploadBtn.addEventListener('click', async () => {
+            if (isUploading || selectedFiles.length === 0) return;
+            if (!supabaseClient) {
+                showToast('Please configure Supabase in Setup first.', 'error');
+                openSetupModal();
+                return;
+            }
+            if (!currentUser) {
+                showToast('Please log in to upload photos.', 'error');
+                openAuthModal('login');
+                return;
+            }
+
+            isUploading = true;
+            uploadBtn.disabled = true;
+            uploadBtn.classList.add('opacity-60', 'cursor-not-allowed');
+            progressContainer.classList.remove('hidden');
+
+            const customCaption = captionInput.value.trim();
+            const shouldCompress = compressToggle.checked;
+            const total = selectedFiles.length;
+            let uploadedCount = 0;
+
+            try {
+                for (let i = 0; i < total; i++) {
+                    const rawFile = selectedFiles[i];
+                    const pct = Math.round((i / total) * 100);
+                    progressBar.style.width = `${pct}%`;
+                    progressPercent.textContent = `${pct}%`;
+                    progressStatus.innerHTML = `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin text-emerald-600"></i> ${shouldCompress ? 'Optimizing & uploading' : 'Uploading'} (${i + 1}/${total})...`;
+                    lucide.createIcons({ nodes: [progressStatus] });
+
+                    const fileToUpload = shouldCompress ? await compressImageFile(rawFile) : rawFile;
+                    const path = makeStoragePath(fileToUpload, customCaption);
+
+                    const { error } = await supabaseClient
+                        .storage
+                        .from(activeBucket)
+                        .upload(path, fileToUpload, {
+                            cacheControl: '3600',
+                            upsert: false
+                        });
+
+                    if (error) throw error;
+
+                    uploadedCount++;
+                    const donePct = Math.round((uploadedCount / total) * 100);
+                    progressBar.style.width = `${donePct}%`;
+                    progressPercent.textContent = `${donePct}%`;
+                }
+
+                showToast(`Uploaded ${uploadedCount} ${uploadedCount === 1 ? 'photo' : 'photos'}!`, 'success');
+                resetSelection();
+                await loadGallery();
+            } catch (err) {
+                console.error('Upload error:', err);
+                showToast(err.message || 'Upload failed. Check bucket policies.', 'error');
+            } finally {
+                isUploading = false;
+                uploadBtn.disabled = false;
+                uploadBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+                setTimeout(() => {
+                    progressContainer.classList.add('hidden');
+                    progressBar.style.width = '0%';
+                }, 800);
+            }
+        });
+
+        // Setup Modal controls
+        function openSetupModal() {
+            const { url, key, bucket } = getSavedConfig();
+            urlInput.value = url;
+            keyInput.value = key;
+            bucketInput.value = bucket || DEFAULT_BUCKET;
+            updateSqlPreview();
+            setupModal.classList.remove('hidden');
+            setupModal.classList.add('flex');
+        }
+
+        function closeSetupModal() {
+            setupModal.classList.add('hidden');
+            setupModal.classList.remove('flex');
+        }
+
+        openSetupBtn.addEventListener('click', openSetupModal);
+        bannerSetupBtn.addEventListener('click', openSetupModal);
+        footerSqlBtn.addEventListener('click', openSetupModal);
+        closeSetupBtn.addEventListener('click', closeSetupModal);
+        cancelSetupBtn.addEventListener('click', closeSetupModal);
+        setupModal.addEventListener('click', (e) => {
+            if (e.target === setupModal) closeSetupModal();
+        });
+        bucketInput.addEventListener('input', updateSqlPreview);
+
+        copySqlBtn.addEventListener('click', () => {
+            copyText(sqlSnippetEl.textContent, 'SQL policies copied to clipboard!');
+        });
+
+        setupForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const url = urlInput.value.trim();
+            const key = keyInput.value.trim();
+            const bucket = bucketInput.value.trim() || DEFAULT_BUCKET;
+
+            localStorage.setItem(LS_URL, url);
+            localStorage.setItem(LS_KEY, key);
+            localStorage.setItem(LS_BUCKET, bucket);
+
+            closeSetupModal();
+            showToast('Supabase settings saved!', 'success');
+            initSupabase();
+        });
+
+        clearConfigBtn.addEventListener('click', () => {
+            localStorage.removeItem(LS_URL);
+            localStorage.removeItem(LS_KEY);
+            localStorage.removeItem(LS_BUCKET);
+            urlInput.value = DEFAULT_SUPABASE_URL;
+            keyInput.value = DEFAULT_SUPABASE_KEY;
+            bucketInput.value = DEFAULT_BUCKET;
+            updateSqlPreview();
+            initSupabase();
+            showToast('Saved credentials cleared.', 'info');
+        });
+
+        // Lightbox Controls
+        function openLightbox(photo) {
+            currentLightboxPhoto = photo;
+            lightboxImg.src = photo.url;
+            lightboxTitle.textContent = photo.title;
+            lightboxMeta.textContent = [photo.name, formatBytes(photo.sizeBytes), formatTime(photo.createdAt)].filter(Boolean).join(' • ');
+            lightboxModal.classList.remove('hidden');
+            lightboxModal.classList.add('flex');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeLightbox() {
+            lightboxModal.classList.add('hidden');
+            lightboxModal.classList.remove('flex');
+            lightboxImg.src = '';
+            currentLightboxPhoto = null;
+            document.body.style.overflow = '';
+        }
+
+        lightboxClose.addEventListener('click', closeLightbox);
+        lightboxModal.addEventListener('click', (e) => {
+            if (e.target === lightboxModal) closeLightbox();
+        });
+        lightboxDownload.addEventListener('click', () => {
+            if (currentLightboxPhoto) downloadPhoto(currentLightboxPhoto);
+        });
+
+        // Delete Modal Controls
+        function openDeleteModal(photo) {
+            photoPendingDelete = photo;
+            deleteFileLabel.textContent = photo.name;
+            deleteModal.classList.remove('hidden');
+            deleteModal.classList.add('flex');
+        }
+
+        function closeDeleteModal() {
+            photoPendingDelete = null;
+            deleteModal.classList.add('hidden');
+            deleteModal.classList.remove('flex');
+        }
+
+        cancelDeleteBtn.addEventListener('click', closeDeleteModal);
+        deleteModal.addEventListener('click', (e) => {
+            if (e.target === deleteModal) closeDeleteModal();
+        });
+        confirmDeleteBtn.addEventListener('click', async () => {
+            if (!photoPendingDelete || !supabaseClient) return;
+            if (!currentUser) {
+                closeDeleteModal();
+                showToast('Please log in to delete photos.', 'error');
+                openAuthModal('login');
+                return;
+            }
+            const fileName = photoPendingDelete.name;
+        // Auth Event Listeners
+        authOpenBtn.addEventListener('click', () => openAuthModal('login'));
+        lockedLoginBtn.addEventListener('click', () => openAuthModal('login'));
+        closeAuthBtn.addEventListener('click', closeAuthModal);
+        authModal.addEventListener('click', (e) => {
+            if (e.target === authModal) closeAuthModal();
+        });
+        tabLogin.addEventListener('click', () => setAuthMode('login'));
+        tabSignup.addEventListener('click', () => setAuthMode('signup'));
+
+        authForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!supabaseClient) return;
+
+            const email = authEmailInput.value.trim();
+            const password = authPasswordInput.value;
+            setAuthFeedback('');
+            authSubmitBtn.disabled = true;
+            authSubmitBtn.classList.add('opacity-60', 'cursor-not-allowed');
+
+            try {
+                if (authMode === 'login') {
+                    const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+                    if (error) throw error;
+                    showToast('Logged in successfully!', 'success');
+                    closeAuthModal();
+                } else {
+                    const { data, error } = await supabaseClient.auth.signUp({ email, password });
+                    if (error) throw error;
+                    if (data?.session) {
+                        showToast('Account created and logged in!', 'success');
+                        closeAuthModal();
+                    } else {
+                        setAuthFeedback('Account created! Please check your email inbox to confirm your address before logging in.', 'success');
+                        showToast('Check your email to confirm your account.', 'info');
+                    }
+                }
+            } catch (err) {
+                console.error('Auth error:', err);
+                setAuthFeedback(err.message || 'Authentication failed. Please try again.', 'error');
+            } finally {
+                authSubmitBtn.disabled = false;
+                authSubmitBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+            }
+        });
+
+        signOutBtn.addEventListener('click', async () => {
+            if (!supabaseClient) return;
+            try {
+                const { error } = await supabaseClient.auth.signOut();
+                if (error) throw error;
+                resetSelection();
+                showToast('Signed out.', 'info');
+            } catch (err) {
+                console.error('Sign out error:', err);
+                showToast(err.message || 'Could not sign out.', 'error');
+            }
+        });
+
+        // Global Event Listeners
+        copyLinkBtn.addEventListener('click', () => {
+            copyText(window.location.href, 'Share link copied to clipboard!');
+        });
+        refreshBtn.addEventListener('click', () => {
+            if (!supabaseClient) {
+                openSetupModal();
+                return;
+            }
+            loadGallery();
+        });
+        dropZone.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) handleFiles(e.target.files);
+        });
+        ['dragenter', 'dragover'].forEach(evt => {
+            dropZone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.add('drag-active');
+            });
+        });
+        ['dragleave', 'drop'].forEach(evt => {
+            dropZone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.remove('drag-active');
+            });
+        });
+        dropZone.addEventListener('drop', (e) => {
+            if (e.dataTransfer?.files?.length) {
+                handleFiles(e.dataTransfer.files);
+            }
+        });
+        cancelSelectionBtn.addEventListener('click', resetSelection);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeLightbox();
+                closeDeleteModal();
+                closeSetupModal();
+                closeAuthModal();
+            }
+        });
+
+        // Boot app
+        initSupabase();
+    </script>
+</body>
+</html>
+                      
